@@ -59,3 +59,98 @@ jobs:
 
       - name: Build Linux
         run: flutter build linux --release
+
+  wamr-build:
+    name: WAMR (${{ matrix.target }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            machine: Advanced Micro Devices X86-64
+          - target: android-arm64
+            machine: AArch64
+    env:
+      BUILD_DIR: build/wamr/${{ matrix.target }}
+      ELF_MACHINE: ${{ matrix.machine }}
+      TARGET: ${{ matrix.target }}
+      NDK_VERSION: 30.0.16248370
+    steps:
+      - name: Checkout with WAMR
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          submodules: true
+
+      - name: Verify the WAMR revision
+        run: |
+          expected=0fa421193212b3fb45c7f59ec53662cc2851fcc7
+          test "$(git ls-tree HEAD picon_edge/native/wamr | awk '{print $3}')" = "$expected"
+          test "$(git -C picon_edge/native/wamr rev-parse HEAD)" = "$expected"
+
+      - name: Configure and build WAMR
+        shell: bash
+        run: |
+          options=()
+          if [[ "$TARGET" == android-arm64 ]]; then
+            sdkmanager --sdk_root="$ANDROID_HOME" "ndk;$NDK_VERSION"
+            options+=(
+              "-DCMAKE_TOOLCHAIN_FILE=$ANDROID_HOME/ndk/$NDK_VERSION/build/cmake/android.toolchain.cmake"
+              -DANDROID_ABI=arm64-v8a
+              -DANDROID_PLATFORM=android-24
+            )
+          fi
+          cmake -S picon_edge/native/runtime -B "$BUILD_DIR" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "${options[@]}"
+          cmake --build "$BUILD_DIR" --target iwasm
+
+      - name: Verify the shared library
+        shell: bash
+        run: |
+          export LC_ALL=C
+          library="$BUILD_DIR/libiwasm.so"
+          header=$(readelf -h "$library")
+          printf '%s\n' "$header"
+          grep -E 'Class:[[:space:]]+ELF64$' <<< "$header"
+          grep -E 'Type:[[:space:]]+DYN[[:space:]]' <<< "$header"
+          awk -F ':[[:space:]]*' -v machine="$ELF_MACHINE" '
+            /^[[:space:]]*Machine:/ && $2 == machine { found = 1 }
+            END { exit !found }
+          ' <<< "$header"
+          dependencies=$(readelf -d "$library")
+          printf '%s\n' "$dependencies"
+
+          commands="$BUILD_DIR/compile_commands.json"
+          grep -q -- '-DWASM_ENABLE_INTERP=1 ' "$commands"
+          grep -q -- '-DWASM_ENABLE_FAST_INTERP=1 ' "$commands"
+          if grep -Eq -- '-DWASM_ENABLE_(AOT|JIT|FAST_JIT|LIBC_WASI|UVWASI|LIB_WASI_THREADS|WASI_NN)=1([ "])' "$commands"; then
+            echo "An interpreter-only build option was violated."
+            exit 1
+          fi
+
+          symbols=$(readelf --dyn-syms --wide "$library")
+          for symbol in wasm_runtime_{init,load,instantiate,call_wasm,deinstantiate,unload,destroy}; do
+            awk -v symbol="$symbol" '
+              $4 == "FUNC" && $5 == "GLOBAL" && $6 == "DEFAULT" && $7 != "UND" && $8 == symbol { found = 1 }
+              END { exit !found }
+            ' <<< "$symbols" || { echo "Missing exported function: $symbol"; exit 1; }
+          done
+
+          if [[ "$TARGET" == android-arm64 ]]; then
+            grep -F '[libc.so]' <<< "$dependencies"
+            alignments=$(readelf -lW "$library" | awk '$1 == "LOAD" { print $NF }')
+            test -n "$alignments"
+            while read -r alignment; do
+              (( alignment >= 16384 )) || { echo "Invalid LOAD alignment: $alignment"; exit 1; }
+            done <<< "$alignments"
+          else
+            grep -F '[libc.so.6]' <<< "$dependencies"
+          fi
+
+      - name: Build the existing Linux PoC bridge
+        if: matrix.target == 'linux-x86_64'
+        run: |
+          cmake -S picon_edge/native -B build/wamr/bridge -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/wamr/bridge --target wamr_bridge
