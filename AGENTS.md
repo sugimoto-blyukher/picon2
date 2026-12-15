@@ -119,18 +119,45 @@ Do not treat passing tests as sufficient evidence of implementation correctness.
 
 ## 9. Git Operations
 
-Do not perform the following operations without explicit human authorization:
+### Allowed Operations
 
-- Creating commits.
-- Pushing changes.
-- Merging branches.
+Agents may perform the following operations within the approved implementation scope:
+
+- Create feature branches.
+- Stage relevant changes.
+- Create commits.
+- Split changes into logically independent commits.
+- Push changes to the corresponding remote feature branch.
+- Create draft pull requests.
+
+### Commit Requirements
+
+- Each commit must represent a coherent and logically related change.
+- Use Conventional Commits in English.
+- Do not include unrelated changes.
+- Avoid unnecessarily large or excessively fragmented commits.
+- Execute relevant validation before pushing changes.
+- Report commit hashes, validation results, and the remote branch in Japanese.
+
+### Restricted Operations
+
+The following operations require explicit human approval:
+
 - Rebasing branches.
+- Amending existing commits.
 - Rewriting Git history.
 - Deleting branches.
 - Discarding existing changes.
 
-Never overwrite or remove unrelated changes made by human developers.
+The following operations are prohibited:
 
+- Direct pushes to the main branch.
+- Force pushes.
+- Merging pull requests.
+- Bypassing branch protection rules.
+- Overwriting unrelated changes made by human developers.
+
+Human code review and final approval are mandatory before merging.
 ## 10. Implementation Reports
 
 After implementation, provide a concise report in Japanese containing:
