@@ -1,0 +1,60 @@
+# Operating system
+.DS_Store
+Thumbs.db
+
+# IDE and editors
+.idea/
+.vscode/
+*.iml
+*.swp
+*.swo
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.jks
+*.keystore
+key.properties
+
+# Build artifacts
+build/
+dist/
+out/
+target/
+*.o
+*.obj
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake-build-*/
+cmake_install.cmake
+CTestTestfile.cmake
+compile_commands.json
+
+# Dart / Flutter
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+
+# Testing and coverage
+coverage/
+Testing/
+*.profraw
+*.profdata
+
+# Logs and temporary files
+*.log
+*.tmp
+*.bak
+.cache/
